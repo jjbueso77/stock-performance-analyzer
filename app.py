@@ -26,8 +26,12 @@ def _(mo):
     # Stock Performance Analyzer
     **Compare historical returns and risk in one place.**
 
-    Explore six companies against SPY, an ETF tracking the S&P 500.
-    Choose the stocks and dates below. All results update automatically.
+    Compare six companies against SPY, an ETF tracking the S&P 500.
+
+    ## 1. Choose stocks and dates
+    Select one or more companies, choose a start date, then choose an end date.
+    SPY is automatically included for comparison. All charts update automatically.
+    You can then ask the AI a question about your selected assets.
 
     **Historical dataset:** January 2, 2015 – April 1, 2020. Not live market data.
     """)
@@ -52,12 +56,14 @@ def _(db_path, duckdb, mo):
 @app.cell
 def _(mo, trading_dates):
     stocks = mo.ui.multiselect(
-        options=["AAPL", "AMZN", "GOOGL", "MSFT", "NVDA", "TSLA"],
-        value=["AAPL", "MSFT"], label="Stocks to compare"
+        options={"Apple (AAPL)": "AAPL", "Amazon (AMZN)": "AMZN",
+                 "Alphabet (GOOGL)": "GOOGL", "Microsoft (MSFT)": "MSFT",
+                 "NVIDIA (NVDA)": "NVDA", "Tesla (TSLA)": "TSLA"},
+        value=["Apple (AAPL)", "Microsoft (MSFT)"], label="Stocks to compare"
     )
     start = mo.ui.dropdown(trading_dates[:-2], value="2019-01-02" if "2019-01-02" in trading_dates[:-2] else trading_dates[0],
                            label="Start date", searchable=True, allow_select_none=False)
-    mo.vstack([stocks, start])
+    mo.vstack([mo.md("**Stocks:** Open the dropdown to add or remove companies."), stocks, start])
     return start, stocks
 
 
@@ -67,7 +73,7 @@ def _(mo, start, trading_dates):
     _end_dates = trading_dates[trading_dates.index(start.value) + 2:]
     end = mo.ui.dropdown(_end_dates, value=_end_dates[-1], label="End date",
                          searchable=True, allow_select_none=False)
-    mo.vstack([end, mo.md("Only available trading days are listed. Changing the start date resets the end date to the latest available date.")])
+    mo.vstack([end, mo.md("Only shared trading dates are available. The end date must allow at least three trading days; changing the start date resets the end date to the latest available date.")])
     return (end,)
 
 
@@ -117,58 +123,6 @@ def _(pd, prices):
 
 
 @app.cell
-def _(alt, metrics, mo, performance):
-    _best = metrics[metrics["ticker"] != "SPY"].iloc[0]
-    _spy = metrics[metrics["ticker"] == "SPY"].iloc[0]
-    _first = performance["date"].min().strftime("%b %d, %Y")
-    _last = performance["date"].max().strftime("%b %d, %Y")
-    _chart = alt.Chart(performance).mark_line(strokeWidth=2).encode(
-        x=alt.X("date:T", title="Trading date"),
-        y=alt.Y("investment:Q", title="Value of $100 (USD)", scale=alt.Scale(zero=False)),
-        color=alt.Color("ticker:N", title="Ticker"),
-        strokeDash=alt.condition(alt.datum.ticker == "SPY", alt.value([6, 4]), alt.value([1, 0])),
-        tooltip=[alt.Tooltip("date:T", format="%Y-%m-%d"), "ticker:N",
-                 alt.Tooltip("investment:Q", title="Value ($)", format=".2f")],
-    ).properties(width="container", height=340)
-    mo.vstack([
-        mo.md(f"## Performance overview\nActual trading dates: **{_first} – {_last}**"),
-        mo.hstack([
-            mo.md(f"**Best selected stock: {_best['ticker']}**\n\n## {_best['total_return']:+.1f}%"),
-            mo.md(f"**SPY benchmark return**\n\n## {_spy['total_return']:+.1f}%"),
-            mo.md(f"**{_best['ticker']} vs. SPY**\n\n## {_best['vs_spy']:+.1f} pp"),
-        ]),
-        mo.md("### Growth of a $100 investment"),
-        mo.ui.altair_chart(_chart),
-        mo.md("Dashed line: SPY benchmark. Adjusted closing prices are used for historical return calculations.")
-    ])
-    return
-
-
-@app.cell
-def _(alt, metrics, mo):
-    _chart = alt.Chart(metrics).mark_circle(size=140).encode(
-        x=alt.X("volatility:Q", title="Annualized volatility (%)"),
-        y=alt.Y("total_return:Q", title="Total period return (%)"),
-        color=alt.Color("ticker:N", title="Ticker"),
-        tooltip=["ticker:N", "company:N", alt.Tooltip("total_return:Q", format=".2f"),
-                 alt.Tooltip("volatility:Q", format=".2f")],
-    )
-    _labels = _chart.mark_text(dx=-8, dy=-10, align="right", clip=False).encode(text="ticker:N")
-    _table = metrics[["ticker", "company", "total_return", "volatility", "max_drawdown", "vs_spy", "trading_days"]].copy()
-    _table = _table.round(2).rename(columns={
-        "ticker": "Ticker", "company": "Company", "total_return": "Return (%)",
-        "volatility": "Annualized volatility (%)", "max_drawdown": "Max drawdown (%)",
-        "vs_spy": "vs. SPY (pp)", "trading_days": "Trading days"})
-    mo.vstack([
-        mo.md("## Risk and return"),
-        mo.ui.altair_chart((_chart + _labels).properties(width="container", height=260)),
-        mo.ui.table(_table, selection=None),
-        mo.md("""**How to read these numbers:** Total return measures growth over the selected dates. Annualized volatility measures how much daily returns fluctuate (sample standard deviation × √252). Maximum drawdown is the largest peak-to-trough decline. Excess return is the difference from SPY in percentage points. Volatility needs at least three trading days to be estimated.""")
-    ])
-    return
-
-
-@app.cell
 def _(metrics, mo, performance):
     # A form submits the question only when Ask is clicked, not while typing.
     ai_question = mo.ui.text_area(
@@ -177,7 +131,7 @@ def _(metrics, mo, performance):
         full_width=True,
     ).form(submit_button_label="Ask")
     mo.vstack([
-        mo.md(f"## Ask the AI financial analyst\nAsk about {', '.join(metrics['ticker'])}, their returns, volatility or drawdowns from {performance['date'].min().date()} to {performance['date'].max().date()}."),
+        mo.md(f"## 2. Ask the AI financial analyst\nAsk about {', '.join(metrics['ticker'])}, their returns, volatility or drawdowns from {performance['date'].min().date()} to {performance['date'].max().date()}."),
         ai_question,
         mo.md("*Example: Which selected stock had the lowest volatility? How did Apple perform compared with SPY?*"),
     ])
@@ -215,8 +169,60 @@ def _(ai_question, ask_ai, metrics, mo, performance):
         try:
             _answer = ask_ai(_question, _data, _period) or "No answer returned. Please try again."
         except Exception:
-            _answer = "AI is temporarily unavailable. Your historical analysis remains available above."
+            _answer = "AI is temporarily unavailable. Your historical analysis remains available below."
     mo.md(_answer)
+    return
+
+
+@app.cell
+def _(alt, metrics, mo, performance):
+    _best = metrics[metrics["ticker"] != "SPY"].iloc[0]
+    _spy = metrics[metrics["ticker"] == "SPY"].iloc[0]
+    _first = performance["date"].min().strftime("%b %d, %Y")
+    _last = performance["date"].max().strftime("%b %d, %Y")
+    _chart = alt.Chart(performance).mark_line(strokeWidth=2).encode(
+        x=alt.X("date:T", title="Trading date", axis=alt.Axis(format="%d %b %Y" if (performance["date"].max() - performance["date"].min()).days < 60 else "%b %Y", tickCount=8, labelAngle=-35)),
+        y=alt.Y("investment:Q", title="Value of $100 (USD)", scale=alt.Scale(zero=False)),
+        color=alt.Color("ticker:N", title="Ticker"),
+        strokeDash=alt.condition(alt.datum.ticker == "SPY", alt.value([6, 4]), alt.value([1, 0])),
+        tooltip=[alt.Tooltip("date:T", format="%Y-%m-%d"), "ticker:N",
+                 alt.Tooltip("investment:Q", title="Value ($)", format=".2f")],
+    ).properties(width="container", height=340)
+    mo.vstack([
+        mo.md(f"## 3. Performance overview\nActual trading dates: **{_first} – {_last}**"),
+        mo.hstack([
+            mo.md(f"**Best selected stock: {_best['ticker']}**\n\n## {_best['total_return']:+.1f}%"),
+            mo.md(f"**SPY benchmark return**\n\n## {_spy['total_return']:+.1f}%"),
+            mo.md(f"**{_best['ticker']} vs. SPY**\n\n## {_best['vs_spy']:+.1f} pp"),
+        ]),
+        mo.md(f"### Growth of a $100 investment\n**Selected period: {_first} – {_last}.** Hover over a line for the exact trading date."),
+        mo.ui.altair_chart(_chart),
+        mo.md("Dashed line: SPY benchmark. Adjusted closing prices are used for historical return calculations.")
+    ])
+    return
+
+
+@app.cell
+def _(alt, metrics, mo):
+    _chart = alt.Chart(metrics).mark_circle(size=140).encode(
+        x=alt.X("volatility:Q", title="Annualized volatility (%)"),
+        y=alt.Y("total_return:Q", title="Total period return (%)"),
+        color=alt.Color("ticker:N", title="Ticker"),
+        tooltip=["ticker:N", "company:N", alt.Tooltip("total_return:Q", format=".2f"),
+                 alt.Tooltip("volatility:Q", format=".2f")],
+    )
+    _labels = _chart.mark_text(dx=-8, dy=-10, align="right", clip=False).encode(text="ticker:N")
+    _table = metrics[["ticker", "company", "total_return", "volatility", "max_drawdown", "vs_spy", "trading_days"]].copy()
+    _table = _table.round(2).rename(columns={
+        "ticker": "Ticker", "company": "Company", "total_return": "Return (%)",
+        "volatility": "Annualized volatility (%)", "max_drawdown": "Max drawdown (%)",
+        "vs_spy": "vs. SPY (pp)", "trading_days": "Trading days"})
+    mo.vstack([
+        mo.md("## 4. Risk and return"),
+        mo.ui.altair_chart((_chart + _labels).properties(width="container", height=260)),
+        mo.ui.table(_table, selection=None),
+        mo.md("""**How to read these numbers:** Total return measures growth over the selected dates. Annualized volatility measures how much daily returns fluctuate (sample standard deviation × √252). Maximum drawdown is the largest peak-to-trough decline. Excess return is the difference from SPY in percentage points. Volatility needs at least three trading days to be estimated.""")
+    ])
     return
 
 
@@ -261,7 +267,7 @@ def _(db_path, duckdb, end, metrics, mo, prices, start, stocks):
     _all_pass = (len(_checks) == len(_tickers) and all(_checks))
     _summary = "PASS: SQL, Python and displayed returns agree for all selected assets." if _all_pass else "FAIL: one or more returns did not agree."
     mo.vstack([
-        mo.md("## Data verification\nTotal return is recomputed independently with a Python loop and compared to a SQL join and aggregation."),
+        mo.md("## 5. Data verification\nTotal return is recomputed independently with a Python loop and compared to a SQL join and aggregation."),
         mo.md("\n".join(_lines)),
         mo.md(f"**{_summary}**")
     ])
