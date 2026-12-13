@@ -10,10 +10,10 @@ The AI feature will help users interpret the results by explaining the performan
 
 ## 2. How to use it
 
-- Product on Render: [Add the live URL after deployment.]
-- Walkthrough video: [Add the Webex recording link.]
+- Product on Render: https://stock-performance-analyzer.onrender.com
+- Walkthrough video: Pending recording.
 
-Select one or more stocks and a date range to compare historical returns and risk against SPY, an ETF that tracks the S&P 500. The charts and table update with your selections. Click the AI explanation button if you want the results explained in simpler terms.
+Select one or more companies, then choose a start date and an end date to compare historical returns and risk against SPY, an ETF that tracks the S&P 500. Only available trading dates are listed, and the selected period must include at least three trading days. Changing the start date resets the end date to the latest available trading date. The charts and table update automatically. Type a question in the AI financial analyst section and click Ask for an explanation based on your selected assets and dates.
 
 To run locally from the repository root:
 
@@ -35,13 +35,13 @@ I also asked Youssef, an MSBA student at Babson, to test the application. He ask
 
 Based on his feedback, I added month and year labels to the performance chart, displayed the exact selected date range, organized the application into numbered sections, added company names and clearer instructions, and moved the AI feature above the performance charts. He also suggested including cryptocurrencies and more ETFs, which I would consider adding in a future version of the product.
 
-I also asked Nico, an MSF student at Babson, to test the product from a finance perspective. He thought the application worked well but suggested expanding the selection of stocks available for analysis. He also mentioned that the AI feature would be more useful if it automatically provided key financial ratios to help users better evaluate companies. I would consider incorporating valuation and profitability ratios in a future version, as this would require additional financial statement data beyond the historical stock prices currently available.
+I also asked Nico, an MSF student at Babson, to test the product from a finance perspective. He thought the application was okay but suggested expanding the selection of stocks available for analysis. He also mentioned that the AI feature would be more useful if it automatically provided key financial ratios to help users better evaluate companies. I would consider incorporating valuation and profitability ratios in a future version, as this would require additional financial statement data beyond the historical stock prices currently available.
 
 ## 4. How I know these numbers are right
 
 I checked the total return using a SQL aggregation and a separate Python loop that finds the first and last adjusted closing prices for each ticker. Total return is calculated as (last price / first price - 1) × 100. I then compared both results with the return displayed by the app.
 
-The [verification cell](app.py#L188-L234) runs automatically when the selected stocks or dates change. For the full date range, all seven assets passed, each with 1,321 trading days.
+The [verification cell](app.py#L230-L274) runs automatically when the selected stocks or dates change. For the full date range, all seven assets passed, each with 1,321 trading days.
 
 | Ticker | SQL return | Python return | Result |
 |---|---:|---:|---|
@@ -57,15 +57,15 @@ This check verifies total returns, not every risk metric or the accuracy of the 
 
 ## 5. My SQL join and AI step
 
-**SQL join:** In the [data retrieval cell](app.py#L52-L69), I join the `stock_prices` and `companies` tables using the ticker symbol. The query filters the results based on the user's selected companies and date range, while also including SPY. This connects company information to historical prices so the app can calculate and display performance for each selected company.
+**SQL join:** In the [data retrieval cell](app.py#L81-L96), I join the `stock_prices` and `companies` tables using the ticker symbol. The query filters the results based on the user's selected companies and date range, while also including SPY. This connects company information to historical prices so the app can calculate and display performance for each selected company.
 
-**AI step:** The [AI cell](app.py#L158-L185) sends calculated returns, volatility, drawdown, benchmark differences, and the selected period to OpenRouter. The AI explains the numbers rather than calculating them or predicting stock prices. I included this feature because someone without a finance background might not know how to interpret volatility or maximum drawdown. The AI is only called when the user requests an explanation. I tested it with Apple, Microsoft, and SPY and checked that the explanation matched the figures in the table.
+**AI step:** The [AI cell](app.py#L142-L174) sends calculated returns, volatility, drawdown, benchmark differences, and the selected period to OpenRouter. The AI receives the user’s question along with the calculated numbers and explains them rather than calculating them or predicting stock prices. I included this feature because someone without a finance background might not know how to interpret volatility or maximum drawdown. The AI is instructed to use only the selected historical data and explain when a question cannot be answered from that data. The AI is called when the user submits a question with the Ask button. I tested it with Apple, Microsoft, and SPY and checked that the explanation matched the figures in the table.
 
 ## 6. The verification question
 
 The initial AI-assisted chart implementation was too small and used Altair's default data row limit. This was a potential problem because the full dataset contains 9,247 observations. I used an updated implementation to enlarge the charts and disable the row limit. I then selected all six stocks and the entire historical date range to check that both charts rendered and all seven total-return checks passed.
 
-Relevant code: [Altair configuration](app.py#L6-L22), [growth chart](app.py#L98-L124), and [risk and return chart](app.py#L126-L148).
+Relevant code: [Altair configuration](app.py#L6-L22), [growth chart](app.py#L178-L202), and [risk and return chart](app.py#L206-L226).
 
 ## 7. Going further
 
